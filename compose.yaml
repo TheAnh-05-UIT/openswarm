@@ -1,796 +1,210 @@
-{
-  "name": "openswarm-${RUN_ID:?set fresh RUN_ID}",
-  "services": {
-    "bundle-init": {
-      "platform": "linux/arm64",
-      "restart": "no",
-      "user": "0:0",
-      "read_only": true,
-      "cap_drop": [
-        "ALL"
-      ],
-      "security_opt": [
-        "no-new-privileges:true"
-      ],
-      "pids_limit": 64,
-      "cpus": 0.5,
-      "mem_limit": "128m",
-      "stop_grace_period": "30s",
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      },
-      "tmpfs": [
-        "/tmp:rw,nosuid,nodev,size=134217728,uid=65532,gid=65532"
-      ],
-      "environment": {
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONUNBUFFERED": "1",
-        "PYTHONPATH": "/app",
-        "IMAGE_NAMESPACE": "${IMAGE_NAMESPACE:?set IMAGE_NAMESPACE}",
-        "SN_VERSION": "${SN_VERSION:?set SN_VERSION}",
-        "SL_VERSION": "${SL_VERSION:?set SL_VERSION}",
-        "USER_TF_VERSION": "${USER_TF_VERSION:?set USER_TF_VERSION}",
-        "SWOP_VERSION": "${SWOP_VERSION:?set SWOP_VERSION}",
-        "RUN_ID": "${RUN_ID:?set RUN_ID}",
-        "EXCLUSIVE_OWNER_ACK": "${EXCLUSIVE_OWNER_ACK:?set EXCLUSIVE_OWNER_ACK}",
-        "SN_PORT": "${SN_PORT:?set SN_PORT}",
-        "SL_PORT": "${SL_PORT:?set SL_PORT}",
-        "CONTROLLER_PORT": "${CONTROLLER_PORT:?set CONTROLLER_PORT}",
-        "ROUNDS": "${ROUNDS:?set ROUNDS}",
-        "SAMPLES_A": "${SAMPLES_A:?set SAMPLES_A}",
-        "SAMPLES_B": "${SAMPLES_B:?set SAMPLES_B}",
-        "DATA_SEED_A": "${DATA_SEED_A:?set DATA_SEED_A}",
-        "DATA_SEED_B": "${DATA_SEED_B:?set DATA_SEED_B}",
-        "EPOCHS": "${EPOCHS:?set EPOCHS}",
-        "BATCH_SIZE": "${BATCH_SIZE:?set BATCH_SIZE}",
-        "LEARNING_RATE": "${LEARNING_RATE:?set LEARNING_RATE}",
-        "STARTUP_TIMEOUT": "${STARTUP_TIMEOUT:?set STARTUP_TIMEOUT}",
-        "ROUND_TIMEOUT": "${ROUND_TIMEOUT:?set ROUND_TIMEOUT}"
-      },
-      "image": "${IMAGE_NAMESPACE:?set namespace}/independent-swop:${SWOP_VERSION:?set explicit version}",
-      "network_mode": "none",
-      "cap_add": [
-        "CHOWN",
-        "SETUID",
-        "SETGID"
-      ],
-      "entrypoint": [
-        "python",
-        "/config/initialize.py"
-      ],
-      "command": [],
-      "volumes": [
-        {
-          "type": "bind",
-          "source": "./config",
-          "target": "/config",
-          "read_only": true,
-          "bind": {
-            "create_host_path": false
-          }
-        },
-        {
-          "type": "volume",
-          "source": "deployment",
-          "target": "/deployment",
-          "read_only": false
-        },
-        {
-          "type": "volume",
-          "source": "checkpoint-a",
-          "target": "/checkpoint-a",
-          "read_only": false
-        },
-        {
-          "type": "volume",
-          "source": "checkpoint-b",
-          "target": "/checkpoint-b",
-          "read_only": false
-        },
-        {
-          "type": "volume",
-          "source": "controller-data",
-          "target": "/controller-data",
-          "read_only": false
-        }
-      ],
-      "logging": {
-        "driver": "json-file",
-        "options": {
-          "max-size": "10m",
-          "max-file": "3"
-        }
-      }
-    },
-    "sn": {
-      "platform": "linux/arm64",
-      "restart": "no",
-      "user": "65532:65532",
-      "read_only": true,
-      "cap_drop": [
-        "ALL"
-      ],
-      "security_opt": [
-        "no-new-privileges:true"
-      ],
-      "pids_limit": 256,
-      "cpus": 1,
-      "mem_limit": "512m",
-      "stop_grace_period": "30s",
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      },
-      "tmpfs": [
-        "/tmp:rw,nosuid,nodev,size=134217728,uid=65532,gid=65532"
-      ],
-      "environment": {
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONUNBUFFERED": "1",
-        "HTTP_PORT": "${SN_PORT:?}"
-      },
-      "networks": {
-        "swarm": {
-          "aliases": [
-            "sn.openswarm.internal"
-          ]
-        }
-      },
-      "image": "${IMAGE_NAMESPACE:?set namespace}/independent-sn:${SN_VERSION:?set explicit version}",
-      "entrypoint": [
-        "python",
-        "-m",
-        "sn_mvp"
-      ],
-      "command": [
-        "--host",
-        "0.0.0.0",
-        "--port",
-        "${SN_PORT:?set SN_PORT}",
-        "--peer-ttl",
-        "180"
-      ],
-      "depends_on": {
-        "bundle-init": {
-          "condition": "service_completed_successfully"
-        }
-      },
-      "healthcheck": {
-        "test": [
-          "CMD",
-          "python",
-          "-c",
-          "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['HTTP_PORT']+'/health',timeout=2).read()"
-        ],
-        "interval": "10s",
-        "timeout": "5s",
-        "start_period": "45s",
-        "retries": 18
-      },
-      "logging": {
-        "driver": "json-file",
-        "options": {
-          "max-size": "10m",
-          "max-file": "3"
-        }
-      }
-    },
-    "sl-a": {
-      "platform": "linux/arm64",
-      "restart": "no",
-      "user": "65532:65532",
-      "read_only": true,
-      "cap_drop": [
-        "ALL"
-      ],
-      "security_opt": [
-        "no-new-privileges:true"
-      ],
-      "pids_limit": 256,
-      "cpus": 1,
-      "mem_limit": "512m",
-      "stop_grace_period": "30s",
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      },
-      "tmpfs": [
-        "/tmp:rw,nosuid,nodev,size=134217728,uid=65532,gid=65532"
-      ],
-      "environment": {
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONUNBUFFERED": "1",
-        "PYTHONPATH": "/app",
-        "SWOP_CONFIG": "/deployment/bundle/sl-a-target/config/sl-a.json",
-        "HTTP_PORT": "${SL_PORT:?}"
-      },
-      "networks": {
-        "swarm": {
-          "aliases": [
-            "sl-a.openswarm.internal"
-          ]
-        }
-      },
-      "image": "${IMAGE_NAMESPACE:?set namespace}/independent-sl:${SL_VERSION:?set explicit version}",
-      "entrypoint": [
-        "python",
-        "/deployment/bundle/sl-a-target/runtime/sl_entry.py"
-      ],
-      "command": [],
-      "depends_on": {
-        "bundle-init": {
-          "condition": "service_completed_successfully"
-        },
-        "sn": {
-          "condition": "service_healthy"
-        }
-      },
-      "volumes": [
-        {
-          "type": "volume",
-          "source": "deployment",
-          "target": "/deployment",
-          "read_only": true
-        }
-      ],
-      "healthcheck": {
-        "test": [
-          "CMD",
-          "python",
-          "-c",
-          "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['HTTP_PORT']+'/v1/ml/session',timeout=2).read()"
-        ],
-        "interval": "10s",
-        "timeout": "5s",
-        "start_period": "45s",
-        "retries": 18
-      },
-      "logging": {
-        "driver": "json-file",
-        "options": {
-          "max-size": "10m",
-          "max-file": "3"
-        }
-      }
-    },
-    "client-a": {
-      "platform": "linux/arm64",
-      "restart": "no",
-      "user": "65532:65532",
-      "read_only": true,
-      "cap_drop": [
-        "ALL"
-      ],
-      "security_opt": [
-        "no-new-privileges:true"
-      ],
-      "pids_limit": 256,
-      "cpus": 2,
-      "mem_limit": "2048m",
-      "stop_grace_period": "30s",
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      },
-      "tmpfs": [
-        "/tmp:rw,nosuid,nodev,size=134217728,uid=65532,gid=65532"
-      ],
-      "environment": {
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONUNBUFFERED": "1",
-        "PYTHONPATH": "/app",
-        "SWOP_CONFIG": "/deployment/bundle/sl-a-target/config/client-a.json",
-        "CUDA_VISIBLE_DEVICES": "-1",
-        "TF_NUM_INTRAOP_THREADS": "1",
-        "TF_NUM_INTEROP_THREADS": "1",
-        "OMP_NUM_THREADS": "1",
-        "OPENBLAS_NUM_THREADS": "1",
-        "MKL_NUM_THREADS": "1",
-        "TF_ENABLE_ONEDNN_OPTS": "0",
-        "HOME": "/tmp",
-        "KERAS_HOME": "/tmp/.keras"
-      },
-      "networks": [
-        "swarm"
-      ],
-      "image": "${IMAGE_NAMESPACE:?set namespace}/independent-user-tf:${USER_TF_VERSION:?set explicit version}",
-      "entrypoint": [
-        "python",
-        "/deployment/bundle/sl-a-target/runtime/user_entry.py"
-      ],
-      "command": [],
-      "healthcheck": {
-        "disable": true
-      },
-      "depends_on": {
-        "bundle-init": {
-          "condition": "service_completed_successfully"
-        },
-        "sl-a": {
-          "condition": "service_healthy"
-        }
-      },
-      "volumes": [
-        {
-          "type": "volume",
-          "source": "deployment",
-          "target": "/deployment",
-          "read_only": true
-        },
-        {
-          "type": "volume",
-          "source": "checkpoint-a",
-          "target": "/tmp/checkpoints",
-          "read_only": false
-        }
-      ],
-      "logging": {
-        "driver": "json-file",
-        "options": {
-          "max-size": "10m",
-          "max-file": "3"
-        }
-      }
-    },
-    "sl-b": {
-      "platform": "linux/arm64",
-      "restart": "no",
-      "user": "65532:65532",
-      "read_only": true,
-      "cap_drop": [
-        "ALL"
-      ],
-      "security_opt": [
-        "no-new-privileges:true"
-      ],
-      "pids_limit": 256,
-      "cpus": 1,
-      "mem_limit": "512m",
-      "stop_grace_period": "30s",
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      },
-      "tmpfs": [
-        "/tmp:rw,nosuid,nodev,size=134217728,uid=65532,gid=65532"
-      ],
-      "environment": {
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONUNBUFFERED": "1",
-        "PYTHONPATH": "/app",
-        "SWOP_CONFIG": "/deployment/bundle/sl-b-target/config/sl-b.json",
-        "HTTP_PORT": "${SL_PORT:?}"
-      },
-      "networks": {
-        "swarm": {
-          "aliases": [
-            "sl-b.openswarm.internal"
-          ]
-        }
-      },
-      "image": "${IMAGE_NAMESPACE:?set namespace}/independent-sl:${SL_VERSION:?set explicit version}",
-      "entrypoint": [
-        "python",
-        "/deployment/bundle/sl-b-target/runtime/sl_entry.py"
-      ],
-      "command": [],
-      "depends_on": {
-        "bundle-init": {
-          "condition": "service_completed_successfully"
-        },
-        "sn": {
-          "condition": "service_healthy"
-        }
-      },
-      "volumes": [
-        {
-          "type": "volume",
-          "source": "deployment",
-          "target": "/deployment",
-          "read_only": true
-        }
-      ],
-      "healthcheck": {
-        "test": [
-          "CMD",
-          "python",
-          "-c",
-          "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['HTTP_PORT']+'/v1/ml/session',timeout=2).read()"
-        ],
-        "interval": "10s",
-        "timeout": "5s",
-        "start_period": "45s",
-        "retries": 18
-      },
-      "logging": {
-        "driver": "json-file",
-        "options": {
-          "max-size": "10m",
-          "max-file": "3"
-        }
-      }
-    },
-    "client-b": {
-      "platform": "linux/arm64",
-      "restart": "no",
-      "user": "65532:65532",
-      "read_only": true,
-      "cap_drop": [
-        "ALL"
-      ],
-      "security_opt": [
-        "no-new-privileges:true"
-      ],
-      "pids_limit": 256,
-      "cpus": 2,
-      "mem_limit": "2048m",
-      "stop_grace_period": "30s",
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      },
-      "tmpfs": [
-        "/tmp:rw,nosuid,nodev,size=134217728,uid=65532,gid=65532"
-      ],
-      "environment": {
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONUNBUFFERED": "1",
-        "PYTHONPATH": "/app",
-        "SWOP_CONFIG": "/deployment/bundle/sl-b-target/config/client-b.json",
-        "CUDA_VISIBLE_DEVICES": "-1",
-        "TF_NUM_INTRAOP_THREADS": "1",
-        "TF_NUM_INTEROP_THREADS": "1",
-        "OMP_NUM_THREADS": "1",
-        "OPENBLAS_NUM_THREADS": "1",
-        "MKL_NUM_THREADS": "1",
-        "TF_ENABLE_ONEDNN_OPTS": "0",
-        "HOME": "/tmp",
-        "KERAS_HOME": "/tmp/.keras"
-      },
-      "networks": [
-        "swarm"
-      ],
-      "image": "${IMAGE_NAMESPACE:?set namespace}/independent-user-tf:${USER_TF_VERSION:?set explicit version}",
-      "entrypoint": [
-        "python",
-        "/deployment/bundle/sl-b-target/runtime/user_entry.py"
-      ],
-      "command": [],
-      "healthcheck": {
-        "disable": true
-      },
-      "depends_on": {
-        "bundle-init": {
-          "condition": "service_completed_successfully"
-        },
-        "sl-b": {
-          "condition": "service_healthy"
-        }
-      },
-      "volumes": [
-        {
-          "type": "volume",
-          "source": "deployment",
-          "target": "/deployment",
-          "read_only": true
-        },
-        {
-          "type": "volume",
-          "source": "checkpoint-b",
-          "target": "/tmp/checkpoints",
-          "read_only": false
-        }
-      ],
-      "logging": {
-        "driver": "json-file",
-        "options": {
-          "max-size": "10m",
-          "max-file": "3"
-        }
-      }
-    },
-    "round-controller": {
-      "platform": "linux/arm64",
-      "restart": "no",
-      "user": "65532:65532",
-      "read_only": true,
-      "cap_drop": [
-        "ALL"
-      ],
-      "security_opt": [
-        "no-new-privileges:true"
-      ],
-      "pids_limit": 64,
-      "cpus": 0.5,
-      "mem_limit": "128m",
-      "stop_grace_period": "30s",
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      },
-      "tmpfs": [
-        "/tmp:rw,nosuid,nodev,size=134217728,uid=65532,gid=65532"
-      ],
-      "environment": {
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONUNBUFFERED": "1"
-      },
-      "image": "${IMAGE_NAMESPACE:?set namespace}/independent-swop:${SWOP_VERSION:?set explicit version}",
-      "entrypoint": [
-        "python",
-        "-m",
-        "swop"
-      ],
-      "command": [
-        "orchestrate",
-        "/deployment/bundle/profile.json",
-        "--journal",
-        "/controller-data/rounds.jsonl",
-        "--exclusive-owner",
-        "--listen-host",
-        "0.0.0.0"
-      ],
-      "healthcheck": {
-        "disable": true
-      },
-      "network_mode": "service:sn",
-      "depends_on": {
-        "bundle-init": {
-          "condition": "service_completed_successfully"
-        },
-        "sn": {
-          "condition": "service_healthy"
-        },
-        "sl-a": {
-          "condition": "service_healthy"
-        },
-        "sl-b": {
-          "condition": "service_healthy"
-        }
-      },
-      "volumes": [
-        {
-          "type": "volume",
-          "source": "deployment",
-          "target": "/deployment",
-          "read_only": true
-        },
-        {
-          "type": "volume",
-          "source": "controller-data",
-          "target": "/controller-data",
-          "read_only": false
-        }
-      ],
-      "logging": {
-        "driver": "json-file",
-        "options": {
-          "max-size": "10m",
-          "max-file": "3"
-        }
-      }
-    },
-    "verify": {
-      "platform": "linux/arm64",
-      "restart": "no",
-      "user": "65532:65532",
-      "read_only": true,
-      "cap_drop": [
-        "ALL"
-      ],
-      "security_opt": [
-        "no-new-privileges:true"
-      ],
-      "pids_limit": 64,
-      "cpus": 0.5,
-      "mem_limit": "128m",
-      "stop_grace_period": "30s",
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      },
-      "tmpfs": [
-        "/tmp:rw,nosuid,nodev,size=134217728,uid=65532,gid=65532"
-      ],
-      "environment": {
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONUNBUFFERED": "1",
-        "PYTHONPATH": "/app"
-      },
-      "networks": [
-        "swarm"
-      ],
-      "image": "${IMAGE_NAMESPACE:?set namespace}/independent-swop:${SWOP_VERSION:?set explicit version}",
-      "profiles": [
-        "tools"
-      ],
-      "entrypoint": [
-        "python",
-        "/config/verify.py"
-      ],
-      "command": [],
-      "healthcheck": {
-        "disable": true
-      },
-      "volumes": [
-        {
-          "type": "bind",
-          "source": "./config",
-          "target": "/config",
-          "read_only": true,
-          "bind": {
-            "create_host_path": false
-          }
-        },
-        {
-          "type": "volume",
-          "source": "deployment",
-          "target": "/deployment",
-          "read_only": true
-        },
-        {
-          "type": "volume",
-          "source": "controller-data",
-          "target": "/controller-data",
-          "read_only": true
-        },
-        {
-          "type": "volume",
-          "source": "checkpoint-a",
-          "target": "/checkpoint-a",
-          "read_only": true
-        },
-        {
-          "type": "volume",
-          "source": "checkpoint-b",
-          "target": "/checkpoint-b",
-          "read_only": true
-        }
-      ],
-      "logging": {
-        "driver": "json-file",
-        "options": {
-          "max-size": "10m",
-          "max-file": "3"
-        }
-      }
-    },
-    "verify-fedavg": {
-      "platform": "linux/arm64",
-      "restart": "no",
-      "user": "65532:65532",
-      "read_only": true,
-      "cap_drop": [
-        "ALL"
-      ],
-      "security_opt": [
-        "no-new-privileges:true"
-      ],
-      "pids_limit": 256,
-      "cpus": 2,
-      "mem_limit": "2048m",
-      "stop_grace_period": "30s",
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      },
-      "tmpfs": [
-        "/tmp:rw,nosuid,nodev,size=134217728,uid=65532,gid=65532"
-      ],
-      "environment": {
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONUNBUFFERED": "1",
-        "PYTHONPATH": "/app",
-        "CUDA_VISIBLE_DEVICES": "-1",
-        "TF_NUM_INTRAOP_THREADS": "1",
-        "TF_NUM_INTEROP_THREADS": "1",
-        "OMP_NUM_THREADS": "1",
-        "OPENBLAS_NUM_THREADS": "1",
-        "MKL_NUM_THREADS": "1",
-        "TF_ENABLE_ONEDNN_OPTS": "0",
-        "HOME": "/tmp",
-        "KERAS_HOME": "/tmp/.keras"
-      },
-      "image": "${IMAGE_NAMESPACE:?set namespace}/independent-user-tf:${USER_TF_VERSION:?set explicit version}",
-      "entrypoint": [
-        "python",
-        "/config/verify_fedavg.py"
-      ],
-      "command": [],
-      "healthcheck": {
-        "disable": true
-      },
-      "volumes": [
-        {
-          "type": "bind",
-          "source": "./config",
-          "target": "/config",
-          "read_only": true,
-          "bind": {
-            "create_host_path": false
-          }
-        },
-        {
-          "type": "volume",
-          "source": "deployment",
-          "target": "/deployment",
-          "read_only": true
-        },
-        {
-          "type": "volume",
-          "source": "checkpoint-a",
-          "target": "/checkpoint-a",
-          "read_only": true
-        },
-        {
-          "type": "volume",
-          "source": "checkpoint-b",
-          "target": "/checkpoint-b",
-          "read_only": true
-        }
-      ],
-      "profiles": [
-        "tools"
-      ],
-      "network_mode": "none",
-      "logging": {
-        "driver": "json-file",
-        "options": {
-          "max-size": "10m",
-          "max-file": "3"
-        }
-      }
-    }
-  },
-  "networks": {
-    "swarm": {
-      "driver": "bridge",
-      "internal": true,
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      }
-    }
-  },
-  "volumes": {
-    "deployment": {
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      }
-    },
-    "checkpoint-a": {
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      }
-    },
-    "checkpoint-b": {
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      }
-    },
-    "controller-data": {
-      "labels": {
-        "io.openswarm.deployment.owner": "openswarm-deployment",
-        "io.openswarm.deployment.run": "${RUN_ID:?set fresh RUN_ID}",
-        "io.openswarm.deployment.contract": "single-pi-v1"
-      }
-    }
-  }
-}
+# OpenSwarm: một nút gồm geth (signer Clique), SN, và khi chạy job thì thêm SL + ML.
+# Không chạy trực tiếp: dùng scripts/up.sh, train.sh, status.sh, down.sh.
+# Mọi biến đến từ <node-dir>/node.env (do new_chain.py sinh) và từ script.
+name: osl-${NODE_NAME:?run through scripts/}
+
+x-hardening: &hardening
+  user: "${HOST_UID:?}:${HOST_GID:?}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  network_mode: host
+  tmpfs: ["/tmp:rw,nosuid,nodev,size=268435456"]
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+  labels:
+    io.openswarm.deployment.owner: openswarm-ledger
+    io.openswarm.ledger.node: ${NODE_NAME}
+
+services:
+  geth-init:
+    <<: *hardening
+    image: ${GETH_IMAGE:?}
+    restart: "no"
+    volumes: ["${NODE_DIR:?}/geth:/g"]
+    # Chỉ init lần đầu. Chạy lại khi geth đang giữ datadir sẽ lỗi, nên bỏ qua
+    # khi chaindata đã có.
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        if [ -d /g/data/geth/chaindata ]; then echo "chain already initialised"; exit 0; fi
+        exec geth init --datadir /g/data /g/genesis.json
+
+  geth:
+    <<: *hardening
+    image: ${GETH_IMAGE:?}
+    restart: unless-stopped
+    depends_on:
+      geth-init: {condition: service_completed_successfully}
+    volumes: ["${NODE_DIR:?}/geth:/g"]
+    pids_limit: 256
+    mem_limit: 1g
+    # HTTP-RPC chỉ nghe trên loopback: SN cùng máy là client duy nhất.
+    command:
+      - --datadir=/g/data
+      - --nodekey=/g/nodekey
+      - --networkid=${CHAIN_ID:?}
+      - --port=${P2P_PORT:?}
+      - --nat=extip:${NODE_IP:?}
+      - --bootnodes=${BOOTNODES:?}
+      - --ipcdisable
+      - --http
+      - --http.addr=127.0.0.1
+      - --http.port=${RPC_PORT:?}
+      - --http.api=eth,net,web3,clique,miner,admin
+      - --http.vhosts=localhost,127.0.0.1
+      # geth luôn mở Engine API; Clique không dùng tới, nhưng cổng phải riêng
+      # cho từng nút và chỉ nghe loopback.
+      - --authrpc.addr=127.0.0.1
+      - --authrpc.port=${AUTHRPC_PORT:?}
+      - --allow-insecure-unlock
+      - --unlock=${SIGNER:?}
+      - --password=/g/password.txt
+      # Không có --mine: miner-gate bật mining khi đã nối đủ signer.
+      - --miner.etherbase=${SIGNER:?}
+      - --syncmode=full
+      - --verbosity=2
+
+  # Clique: nếu các signer bắt đầu ký trước khi nối được với nhau, mỗi nút tạo
+  # một block 1 riêng và với 2 signer cả hai kẹt ở "signed recently". Gate chỉ
+  # bật mining khi geth đã nối tới ít nhất floor(N/2) signer khác, tức đa số
+  # đang trực tuyến, và bật lại sau mỗi lần geth restart.
+  miner-gate:
+    <<: *hardening
+    image: ${GETH_IMAGE:?}
+    restart: unless-stopped
+    depends_on:
+      geth: {condition: service_started}
+    pids_limit: 64
+    mem_limit: 256m
+    environment:
+      RPC: http://127.0.0.1:${RPC_PORT:?}
+      NEED: ${N_NODES:?}
+      IDX: ${NODE_INDEX:?}
+      HOME: /tmp
+    # Chỉ nút 0 ký block 1. Nút khác chờ tới khi đã nhận block 1 từ nút 0,
+    # nếu không hai nút cùng ký một block 1 riêng và kẹt ở "signed recently".
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        need=$$(( NEED / 2 ))
+        if [ "$$IDX" = "0" ]; then minblk=0; else minblk=1; fi
+        echo "miner-gate: start mining once peers >= $$need and head >= $$minblk"
+        stuck=0
+        while true; do
+          r=$$(geth attach --exec "net.peerCount >= $$need && eth.blockNumber >= $$minblk && !eth.mining ? (miner.start(), 'started') : (eth.mining ? 'mining' : 'waiting peers=' + net.peerCount + ' head=' + eth.blockNumber)" "$$RPC" 2>/dev/null)
+          case "$$r" in *mining*) ;; *) echo "$$r";; esac
+          # A peer that shook hands while the other node was still at genesis
+          # never syncs block 1 on its own. Re-dial so the new handshake
+          # carries the peer's current chain.
+          case "$$r" in *"head=0"*) stuck=$$((stuck + 1));; *) stuck=0;; esac
+          if [ "$$IDX" != "0" ] && [ "$$stuck" -ge 2 ]; then
+            geth attach --exec "admin.peers.forEach(function(p){admin.removePeer(p.enode); admin.addPeer(p.enode)}); 'redialed'" "$$RPC" 2>/dev/null
+            stuck=0
+          fi
+          sleep 5
+        done
+
+  sn:
+    <<: *hardening
+    image: ${SN_IMAGE:?}
+    restart: unless-stopped
+    depends_on:
+      geth: {condition: service_started}
+    pids_limit: 256
+    mem_limit: 512m
+    # sn-data giữ contracts.json: sentinel restart dùng lại đúng contract cũ.
+    volumes:
+      - "${NODE_DIR:?}/certs:/certs:ro"
+      - "${NODE_DIR:?}/sn-data:/platform/swarm/SMLNODE"
+    environment:
+      NODE_INDEX: ${NODE_INDEX:?}
+      NODE_IP: ${NODE_IP:?}
+      SN_PORT: ${SN_PORT:?}
+      RPC_PORT: ${RPC_PORT:?}
+      CHAIN_ID: ${CHAIN_ID:?}
+      SENTINEL_IP: ${SENTINEL_IP:?}
+      SENTINEL_PORT: ${SENTINEL_PORT:?}
+      HOME: /tmp
+    # Nút 0 là sentinel: deploy contract. Các nút khác lấy địa chỉ contract từ
+    # /bc_info của sentinel qua mTLS. SN chờ geth bằng cách restart cho tới khi RPC lên.
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        if [ "$$NODE_INDEX" = "0" ]; then ROLE="--sentinel"
+        else ROLE="--sentinel-ip $$SENTINEL_IP --sentinel-port $$SENTINEL_PORT"; fi
+        exec openswarm-sn --host-ip "$$NODE_IP" --sn-api-port "$$SN_PORT" $$ROLE \
+          --ledger ethereum --rpc "http://127.0.0.1:$$RPC_PORT" --chain-id "$$CHAIN_ID" \
+          --key /certs/sn/key.pem --cert /certs/sn/cert.pem --capath /certs/ca/capath
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import os,ssl,urllib.request as u;
+          c=ssl.create_default_context(cafile='/certs/ca/capath/ca.pem');
+          c.load_cert_chain('/certs/sn/cert.pem','/certs/sn/key.pem');
+          r=u.urlopen('https://%s:%s/is_up'%(os.environ['NODE_IP'],os.environ['SN_PORT']),context=c,timeout=3).read();
+          assert b'server-up' in r
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 30
+
+  # ---- job: chỉ chạy qua scripts/train.sh (profile "job") ----
+  sl:
+    <<: *hardening
+    image: ${SL_IMAGE:?}
+    profiles: [job]
+    restart: "no"
+    pids_limit: 256
+    mem_limit: 1g
+    volumes:
+      - "${NODE_DIR:?}/certs:/certs:ro"
+      - "${JOB_DIR:?}/fifo:/tmp/hpe-swarm"
+      - "${JOB_DIR:?}/sl-data:/data"
+    command:
+      - --host-ip=${NODE_IP:?}
+      - --sn-ip=${NODE_IP:?}
+      - --sn-api-port=${SN_PORT:?}
+      - --sl-fs-port=${SL_PORT:?}
+      - --data-dir=/data
+      - --context=${JOB_CONTEXT:?}
+      - --member-id=sl-${NODE_NAME:?}
+      - --node-index=${NODE_INDEX:?}
+      - --min-peers=${MIN_PEERS:?}
+      - --sync-interval=1
+      - --merge-method=${MERGE:?}
+      - --request-channel=/tmp/hpe-swarm/req.pipe
+      - --response-channel=/tmp/hpe-swarm/resp.pipe
+      - --key=/certs/sl/key.pem
+      - --cert=/certs/sl/cert.pem
+      - --capath=/certs/ca/capath
+
+  ml:
+    <<: *hardening
+    image: ${USER_IMAGE:?}
+    profiles: [job]
+    restart: "no"
+    network_mode: none
+    pids_limit: 256
+    mem_limit: 2g
+    volumes:
+      - "${JOB_DIR:?}/fifo:/tmp/hpe-swarm"
+      - "${JOB_DIR:?}/out:/out"
+    environment:
+      NODE_INDEX: ${NODE_INDEX:?}
+      N_NODES: ${N_NODES:?}
+      MIN_PEERS: ${MIN_PEERS:?}
+      MERGE: ${MERGE:?}
+      ROUNDS: ${ROUNDS:?}
+      SYNC_EVERY: ${SYNC_EVERY:?}
+      SL_REQUEST_CHANNEL: /tmp/hpe-swarm/req.pipe
+      SL_RESPONSE_CHANNEL: /tmp/hpe-swarm/resp.pipe
+      SWARM_SHARED_DIR: /tmp/hpe-swarm
+      OUT: /out/result.json
+      HOME: /tmp
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"

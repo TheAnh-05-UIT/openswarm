@@ -60,9 +60,8 @@ hướng dẫn không pin một version Docker mới cho mọi board.
 
 ## 3. Chọn cách cấp quyền
 
-Cách đơn giản là dùng `sudo docker ...`; với wrapper của repo, dùng
-`sudo bash scripts/check.sh` hoặc `sudo bash multihost/scripts/check.sh ...`.
-Đọc [quyền Docker trên Linux](https://docs.docker.com/engine/install/linux-postinstall/):
+Cách đơn giản là dùng `sudo docker ...`. Các script của repo (`scripts/up.sh` và các script khác) gọi
+`docker compose`, nên người dùng chạy chúng cần quyền dùng Docker. Đọc [quyền Docker trên Linux](https://docs.docker.com/engine/install/linux-postinstall/):
 thành viên nhóm `docker` có quyền tương đương root qua daemon.
 
 Nếu quản trị viên chọn cấp quyền này cho tài khoản hiện tại:
@@ -94,21 +93,21 @@ trừ Compose major mới hơn. `docker-compose` bản legacy không phải lệ
 Nếu service chưa active trên máy mới, kiểm tra `sudo journalctl -u docker -n 50
 --no-pager` trước; không tự restart Engine đang phục vụ job khác.
 
-Không cần `hello-world`, QEMU, Docker Desktop, TensorFlow host hoặc build source
-để kiểm tra các điều kiện trên. Multi-host cần thêm Bash, Python3.10+ thư viện
-chuẩn, `ip`, `ss`, `timeout`, `sha256sum`; single-host không cần Python host.
+Không cần `hello-world`, QEMU, Docker Desktop hoặc build source để kiểm tra các điều kiện trên.
+Các script của repo cần thêm `bash`, `curl` và `python3`. Máy vận hành chạy `new_chain.py` cần thêm `openssl`.
 
 ## 5. Lưu trữ, logging và mạng
 
 - Xem dung lượng tại DockerRootDir và containerd storage thực tế, không chỉ `/`.
   Images, layer giải nén, checkpoint và logs đều chiếm đĩa; kiểm cả inode.
-- Compose của repo đặt `json-file`, `max-size=10m`, `max-file=3` cho container mới.
-  Đây là budget rotation danh nghĩa, không phải hard cap tổng dung lượng.
-  Git pull không đổi log policy container cũ; không recreate SN để áp dụng ngay.
-- Published ports của Docker cần được kiểm trong chính sách firewall/forwarding;
-  không dựa riêng vào UFW. Xem [Docker và firewall](https://docs.docker.com/engine/network/packet-filtering-firewalls/).
-  Chỉ cho các host LAN được phép liên lạc, không port-forward API ra Internet.
+- `compose.yaml` đặt `json-file`, `max-size=10m`, `max-file=3` cho mọi container. Đây là mức xoay vòng
+  danh nghĩa, không phải giới hạn cứng về tổng dung lượng.
+- Các dịch vụ chạy với `network_mode: host`, nên không có cổng nào được Docker publish và tường lửa của host
+  (ví dụ UFW) áp dụng trực tiếp. Mở `P2P_PORT` (TCP và UDP), `SN_PORT` và `SL_PORT` cho các board khác trong
+  mạng, và không mở `RPC_PORT` hay `AUTHRPC_PORT`. Xem [cấu hình](CONFIGURATION.md#cổng-và-tường-lửa).
+  Không chuyển tiếp các cổng này ra Internet.
+- Trên board dùng thẻ microSD, đặt thư mục dữ liệu của Docker và các thư mục nút trên cùng ổ có đủ chỗ.
+  Chuỗi geth và image là phần lớn dung lượng.
 
-Tiếp tục bằng [single-host](single-host.md) hoặc [multi-host](multi-host.md).
-Gỡ một job nằm trong [remove-deployment.md](remove-deployment.md), không phải
-gỡ Docker Engine hay xóa toàn bộ dữ liệu daemon.
+Tiếp tục với [triển khai](DEPLOYMENT.md). Dừng một job bằng `scripts/down.sh`, việc này không gỡ Docker Engine
+hay xóa dữ liệu của daemon.

@@ -1,32 +1,29 @@
 name: ci
-
 on:
   push:
     branches: [main]
   pull_request:
-
 permissions:
   contents: read
-
 jobs:
-  offline-checks:
-    # Offline checks only: no images are pulled and no containers are started.
+  offline:
+    # Offline checks only: no images are pulled and no containers start.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Repository checks
-        run: python3 -B tests/check_repository.py
-        env:
-          OPENSWARM_TEST_EVIDENCE: ${{ runner.temp }}/evidence
-      - name: Compose validation (docker compose config only)
-        run: python3 -B tests/validate_compose.py
       - name: Unit tests
         run: python3 -B -m unittest discover -s tests -v
-        env:
-          OPENSWARM_TEST_EVIDENCE: ${{ runner.temp }}/evidence
-      - name: Multi-host offline tests
-        run: python3 -B multihost/tests/run_offline.py
+      - name: Shell syntax
+        run: for f in scripts/*.sh; do bash -n "$f"; done
+      - name: Compose file resolves
+        run: |
+          set -a; . images.env; set +a
+          NODE_NAME=ci NODE_DIR=/tmp/ci JOB_DIR=/tmp/ci/job JOB_CONTEXT=ci HOST_UID=1000 HOST_GID=1000 \
+          NODE_INDEX=0 NODE_IP=10.0.0.1 N_NODES=2 CHAIN_ID=1701 SIGNER=0x0000000000000000000000000000000000000001 \
+          BOOTNODES=enode://00@10.0.0.2:30303 P2P_PORT=30303 RPC_PORT=8545 AUTHRPC_PORT=8551 SN_PORT=30304 SL_PORT=30305 \
+          SENTINEL_IP=10.0.0.1 SENTINEL_PORT=30304 MIN_PEERS=2 MERGE=mean ROUNDS=30 SYNC_EVERY=5 \
+          docker compose -f compose.yaml --profile job config --quiet

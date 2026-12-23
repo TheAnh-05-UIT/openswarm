@@ -1,7 +1,0 @@
-{
-  "image": "24520115/independent-sl@sha256:4863cca792d1cffea3b7840f5754521f00325bf3c4a48b4b75146fdeb5d9ff6d",
-  "platform_manifest_digest": "sha256:4863cca792d1cffea3b7840f5754521f00325bf3c4a48b4b75146fdeb5d9ff6d",
-  "config_digest": "sha256:53eb296748e2f0a0758e1d47980e21abb9cfbf5422fcec33a2f4283d49492c74",
-  "os": "linux",
-  "architecture": "arm64"
-}

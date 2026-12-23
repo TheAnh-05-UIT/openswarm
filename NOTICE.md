@@ -1,25 +1,21 @@
 # Nguồn gốc và phạm vi sử dụng
 
-Repository chứa cấu hình triển khai, công cụ vận hành/kiểm thử do dự án độc lập
-phát triển và một bootstrap số học thuộc dự án. Không lấy source, launcher,
-binary hay quyền sử dụng từ image OpenSwarm/HPE cũ chưa được cấp phép.
-Runtime launcher được image Independent SWOP đã chọn sinh ra.
+**File trong repo này** (`compose.yaml`, `new_chain.py`, `scripts/`, `tests/`, `docs/`) do dự án viết và áp dụng
+giấy phép MIT kèm trong [LICENSE](LICENSE). Giữ nguyên văn bản giấy phép và thông báo bản quyền khi phân phối.
+LICENSE được giữ bằng tiếng Anh để bảo toàn văn bản pháp lý gốc.
 
-Bootstrap có SHA-256:
-`590525b9b37b66b74a21c492a910a27b30ca030d2d15bac64a1b4203ae314702`.
-Định dạng gồm JSON metadata có giới hạn và tensor float32; không phải code,
-pickle, dataset tải ngoài hoặc pretrained model tải về.
+**Image** `phamngha/han-*` không nằm trong repo này. Chúng được build từ
+[PNg-HA/openswarm](https://github.com/PNg-HA/openswarm), một bản viết lại mã nguồn mở của HPE Swarm Learning
+từ đặc tả công khai. Tại thời điểm viết, repo đó chưa có file LICENSE, nên repo này **không** khẳng định giấy phép
+của image. Kiểm tra repo đó trước khi phân phối lại image.
 
-File do dự án viết áp dụng giấy phép MIT kèm trong LICENSE. Giữ nguyên văn bản
-giấy phép và thông báo bản quyền khi phân phối. Dependency, base image và các
-thành phần trong Docker images giữ giấy phép riêng của chúng. Repo không khẳng
-định nghĩa vụ SBOM, Corresponding Source hoặc phân phối của mọi image đã hoàn
-tất chỉ vì image được publish hay runtime chạy thành công.
+**Thành phần bên thứ ba.** `ethereum/client-go` (geth) và các dependency, base image trong Docker image giữ giấy
+phép riêng của chúng. Repo này không khẳng định nghĩa vụ SBOM, mã nguồn tương ứng hoặc phân phối cho mọi image chỉ
+vì image đã được publish hay vì chúng chạy thành công.
 
-Bốn image SN/SL/User-TF/SWOP đã được publish và operator xác nhận chạy single-host
-native ARM64 riêng trên RPi5 và Orange Pi5Pro. Monitoring/Grafana bị chặn phát
-hành riêng và không nằm trong deployment mặc định. Lần chuẩn hóa repo này không
-thực hiện một cuộc license audit mới và không mở rộng kết luận runtime.
+**Không liên kết với HPE.** Dự án không tuyên bố được HPE bảo trợ, và không tuyên bố tương thích sản phẩm của HPE
+ngoài việc dùng cùng tên và tham số của API trạng thái (`/swarmbb`). Không dùng mã nguồn, launcher, binary hay image
+của HPE Swarm Learning.
 
-Không tuyên bố sự bảo trợ của HPE/OpenSwarm hay khả năng tương thích API với sản
-phẩm đó. LICENSE được giữ bằng tiếng Anh để bảo toàn văn bản pháp lý gốc.
+Repo này không thực hiện một cuộc kiểm toán giấy phép mới. Nó cũng không có Monitoring/Grafana trong cấu hình mặc
+định.

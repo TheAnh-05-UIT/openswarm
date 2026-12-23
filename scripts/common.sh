@@ -1,92 +1,52 @@
-#!/usr/bin/env bash
-# Parse literal environment settings and bind each command to its local Compose project.
-# Treat the environment file as data to prevent shell evaluation.
+# Shared helpers for scripts/*.sh. Source it; do not run it.
 set -euo pipefail
-ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 
-die() {
-  printf 'ERROR: %s\n' "$*" >&2
-  exit 1
-}
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-load_settings() {
-  [[ -f "$ROOT/.env" ]] || die 'Copy .env.example to .env and edit it first.'
-  local line key value required seen='|'
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line=${line%$'\r'}
-    [[ -z "$line" || "$line" == \#* ]] && continue
-    [[ "$line" =~ ^([A-Z][A-Z0-9_]*)=([a-zA-Z0-9_.-]*)$ ]] || die 'Only literal KEY=VALUE entries without shell expansion/quotes are supported.'
-    key=${BASH_REMATCH[1]}
-    value=${BASH_REMATCH[2]}
-    case "$key" in
-      IMAGE_NAMESPACE|SN_VERSION|SL_VERSION|USER_TF_VERSION|SWOP_VERSION|RUN_ID|EXCLUSIVE_OWNER_ACK|SN_PORT|SL_PORT|CONTROLLER_PORT|ROUNDS|SAMPLES_A|SAMPLES_B|DATA_SEED_A|DATA_SEED_B|EPOCHS|BATCH_SIZE|LEARNING_RATE|STARTUP_TIMEOUT|ROUND_TIMEOUT) ;;
-      *) die "Unsupported setting: $key" ;;
-    esac
-    [[ "$seen" != *"|$key|"* ]] || die "Duplicate setting: $key"
-    seen+="$key|"
-    export "$key=$value"
-  done < "$ROOT/.env"
-  for required in IMAGE_NAMESPACE SN_VERSION SL_VERSION USER_TF_VERSION SWOP_VERSION RUN_ID EXCLUSIVE_OWNER_ACK SN_PORT SL_PORT CONTROLLER_PORT ROUNDS SAMPLES_A SAMPLES_B DATA_SEED_A DATA_SEED_B EPOCHS BATCH_SIZE LEARNING_RATE STARTUP_TIMEOUT ROUND_TIMEOUT; do
-    [[ "$seen" == *"|$required|"* && -n "${!required:-}" ]] || die "Missing setting: $required"
+# Variables a caller may set on the command line. They win over node.env, which only supplies defaults.
+OVERRIDABLE_VARS=(USER_IMAGE MERGE ROUNDS SYNC_EVERY MIN_PEERS JOB_CONTEXT JOB_DIR)
+for _v in "${OVERRIDABLE_VARS[@]}"; do
+  if [[ -n "${!_v+x}" ]]; then printf -v "_CALLER_$_v" '%s' "${!_v}"; fi
+done
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+# load_node <node-dir>: export node.env and the paths compose needs.
+load_node() {
+  [[ $# -ge 1 ]] || die "usage: $(basename "$0") <node-dir> ..."
+  [[ -f "$1/node.env" ]] || die "$1/node.env not found (create it with new_chain.py)"
+  NODE_DIR="$(cd "$1" && pwd)"
+  set -a
+  # shellcheck disable=SC1091
+  . "$NODE_DIR/node.env"
+  set +a
+  local v c
+  for v in "${OVERRIDABLE_VARS[@]}"; do
+    c="_CALLER_$v"
+    if [[ -n "${!c+x}" ]]; then export "$v=${!c}"; fi
   done
-  [[ "$RUN_ID" =~ ^[0-9]{8}t[0-9]{6}z-[0-9a-f]{8}$ ]] || die 'Invalid fresh RUN_ID format.'
-  [[ "$EXCLUSIVE_OWNER_ACK" == true ]] || die 'EXCLUSIVE_OWNER_ACK must be true; ensure one trusted round writer.'
-  [[ "$IMAGE_NAMESPACE" =~ ^[a-z0-9][a-z0-9_-]{1,63}$ ]] || die 'Invalid image namespace.'
-  for required in SN_VERSION SL_VERSION USER_TF_VERSION SWOP_VERSION; do
-    value=${!required}
-    [[ "$value" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ && "${value,,}" != latest ]] || die 'Explicit non-latest image tags required.'
+  export NODE_DIR HOST_UID="$(id -u)" HOST_GID="$(id -g)"
+  for f in geth/genesis.json geth/nodekey geth/password.txt certs/sn/key.pem certs/sl/key.pem \
+           certs/ca/capath/ca.pem; do
+    [[ -r "$NODE_DIR/$f" ]] || die "$NODE_DIR/$f missing or not readable by $(id -un)"
   done
-  check_integer SN_PORT 1024 65535
-  check_integer SL_PORT 1024 65535
-  check_integer CONTROLLER_PORT 1024 65535
-  [[ "$SN_PORT" != "$CONTROLLER_PORT" ]] || die 'SN and controller share a network namespace; use distinct ports.'
-
-  check_integer ROUNDS 2 2
-  check_integer SAMPLES_A 1 256
-  check_integer SAMPLES_B 1 256
-  check_integer DATA_SEED_A 0 2147483647
-  check_integer DATA_SEED_B 0 2147483647
-  check_integer EPOCHS 1 10
-  check_integer BATCH_SIZE 1 64
-  check_integer STARTUP_TIMEOUT 30 1800
-  check_integer ROUND_TIMEOUT 30 1800
-
-  [[ "$LEARNING_RATE" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die 'Invalid learning rate.'
-  awk -v rate="$LEARNING_RATE" 'BEGIN {exit !(rate >= 0.0001 && rate <= 0.1)}' || die 'Learning rate outside 0.0001..0.1.'
-  for value in "$SAMPLES_A" "$SAMPLES_B"; do
-    (( ((value + BATCH_SIZE - 1) / BATCH_SIZE) * EPOCHS <= 1024 )) || die 'User-TF supports at most 1024 minibatch updates per round.'
-  done
-  PROJECT="openswarm-$RUN_ID"
-  # Clear inherited Compose settings that could target a different project.
-  unset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES COMPOSE_REMOVE_ORPHANS COMPOSE_ENV_FILES
-  export COMPOSE_REMOVE_ORPHANS=0
-  [[ -r "$ROOT/config/initialize.py" && -r "$ROOT/config/profile.template.json" && -r "$ROOT/config/assets/initial.iutfw" && -r "$ROOT/config/verify.py" && -r "$ROOT/config/verify_fedavg.py" ]] || die 'Incomplete deployment repository.'
-  (cd "$ROOT" && printf '%s  %s\n' 590525b9b37b66b74a21c492a910a27b30ca030d2d15bac64a1b4203ae314702 config/assets/initial.iutfw | sha256sum --check --status) || die 'Numeric bootstrap checksum mismatch.'
-  # SN issues peer ownership tokens in memory during registration.
-  # Keep those tokens out of environment files and logs.
+  ls "$NODE_DIR"/geth/data/keystore/UTC--* >/dev/null 2>&1 || die "no signer keystore in $NODE_DIR/geth/data/keystore"
+  docker compose version >/dev/null 2>&1 || die "docker compose v2 is required"
 }
 
-check_integer() {
-  local value=${!1}
-  [[ "$value" =~ ^(0|[1-9][0-9]{0,9})$ ]] || die "Invalid integer: $1"
-  (( 10#$value >= $2 && 10#$value <= $3 )) || die "Setting outside supported bounds: $1"
+# These defaults only fill variables compose requires; jobs override them.
+export JOB_CONTEXT="${JOB_CONTEXT:-unset}" JOB_DIR="${JOB_DIR:-/nonexistent}"
+export MIN_PEERS="${MIN_PEERS:-}" MERGE="${MERGE:-mean}" ROUNDS="${ROUNDS:-30}" SYNC_EVERY="${SYNC_EVERY:-5}"
+
+dc() { docker compose -f "$ROOT_DIR/compose.yaml" "$@"; }
+
+rpc() {  # rpc <method> [params-json]
+  curl -s -m 3 -X POST -H 'Content-Type: application/json' \
+    --data "{\"jsonrpc\":\"2.0\",\"method\":\"$1\",\"params\":${2:-[]},\"id\":1}" \
+    "http://127.0.0.1:${RPC_PORT}"
 }
 
-dc() {
-  docker compose --project-directory "$ROOT" --env-file "$ROOT/.env" \
-    -p "$PROJECT" -f "$ROOT/compose.yaml" "$@"
-}
-
-check_engine() {
-  command -v docker >/dev/null || die 'Docker CLI is required.'
-  docker compose version >/dev/null || die 'Docker Compose v2 plugin is required.'
-  [[ -z "${DOCKER_HOST:-}" || "$DOCKER_HOST" == unix://* ]] || die 'Use the local Unix Docker Engine on this Pi.'
-  local endpoint
-  endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
-  [[ "$endpoint" == unix://* ]] || die 'Select the local Unix Docker context; remote deployment is unsupported.'
-  [[ "$(uname -m)" == aarch64 || "$(uname -m)" == arm64 ]] || die 'This deployment targets a physical ARM64 host; emulation is not native evidence.'
-  case "$(docker info --format '{{.OSType}}/{{.Architecture}}')" in
-    linux/aarch64|linux/arm64) ;;
-    *) die 'A local Linux ARM64 Docker Engine is required.' ;;
-  esac
+sn_get() {  # sn_get <path>: mTLS GET to the local SN
+  curl -s -m 5 --cacert "$NODE_DIR/certs/ca/capath/ca.pem" \
+    --cert "$NODE_DIR/certs/sl/cert.pem" --key "$NODE_DIR/certs/sl/key.pem" \
+    "https://${NODE_IP}:${SN_PORT}$1"
 }

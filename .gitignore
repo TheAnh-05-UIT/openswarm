@@ -1,14 +1,25 @@
-# Cấu hình riêng, khóa và thông tin xác thực không được đưa lên GitHub.
+# Mạng do new_chain.py tạo: khóa signer, mật khẩu, nodekey, khóa CA và chứng chỉ. KHÔNG được đưa lên GitHub.
+net/
+ledger-net/
+node.env
+**/geth/data/
+**/sn-data/
+**/jobs/
+ca-key.pem
+nodekey
+password.txt
+keystore/
+
+# Cấu hình riêng, khóa và thông tin xác thực.
 .env
 .env.*
-!.env.example
-secrets/*
-!secrets/.gitkeep
 *.pem
 *.key
 id_rsa
 id_ed25519
 credentials*
+secrets/
+
 # Dữ liệu phát sinh khi vận hành hoặc kiểm thử, không phải mã nguồn.
 checkpoints/
 data/
@@ -16,13 +27,14 @@ datasets/
 runtime/
 logs/
 *.log
+tests/evidence/
+
 # Cache, file biên dịch và file tạm của trình soạn thảo.
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .cache/
 tmp/
-tests/tmp/
 *.tmp
 *.swp
 .DS_Store
@@ -33,30 +45,3 @@ venv/
 build/
 dist/
 *.egg-info/
-*.pcap
-*.pcapng
-*.pcap.gz
-*.pcapng.gz
-*.cap
-*.h5
-*.hdf5
-*.npz
-*.npy
-*.ckpt
-*.ckpt.*
-*.keras
-*.pt
-*.pth
-*.sqlite
-*.tar
-*.tar.gz
-*.tgz
-*.zip
-
-work/
-/audit-reports/
-tests/evidence/
-multihost/evidence*/
-
-# Lưu IUTFW phát sinh trong work/, checkpoints/ hoặc thư mục kết quả ngoài repo.
-# Các bootstrap trong config/assets/ và multihost/assets/ là đầu vào được theo dõi.
